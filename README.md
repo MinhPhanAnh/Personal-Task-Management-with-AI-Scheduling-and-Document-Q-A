@@ -66,7 +66,10 @@ python tests/smoke.py create $statePath
 docker compose stop
 docker compose up -d --wait
 python tests/smoke.py verify $statePath
-Get-Content -Raw -Encoding utf8 tests/rag_integration.py | docker compose exec -T backend python -
+docker compose stop frontend backend
+$OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+Get-Content -Raw -Encoding utf8 tests/rag_integration.py | docker compose run --rm --no-deps -T backend python -
+docker compose up -d --wait
 ```
 
 ```sh
@@ -75,7 +78,9 @@ python3 tests/smoke.py create "$state_path"
 docker compose stop
 docker compose up -d --wait
 python3 tests/smoke.py verify "$state_path"
-docker compose exec -T backend python - < tests/rag_integration.py
+docker compose stop frontend backend
+docker compose run --rm --no-deps -T backend python - < tests/rag_integration.py
+docker compose up -d --wait
 ```
 
 `tests/rag_integration.py` tạo tài khoản và tài liệu thử, dùng PostgreSQL/pgvector thật với phản hồi HTTP Gemini mô phỏng. Bài kiểm thử bao gồm bản nháp tiếng Việt, câu hỏi làm rõ, xếp hạng đoạn văn, giới hạn dữ liệu theo tài khoản, trích dẫn và gợi ý công việc. Kiểm thử trực tiếp với API key Gemini và tài khoản OAuth Google cần thông tin xác thực riêng của bạn.
