@@ -33,7 +33,7 @@ class Browser:
         with response:
             data = response.read()
             assert response.code == status, (path, response.code, status, data)
-            if response.headers.get_content_type() == 'application/json':
+            if data and response.headers.get_content_type() == 'application/json':
                 return json.loads(data)
             return data
 

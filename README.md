@@ -83,4 +83,11 @@ docker compose run --rm --no-deps -T backend python - < tests/rag_integration.py
 docker compose up -d --wait
 ```
 
-`tests/rag_integration.py` tạo tài khoản và tài liệu thử, dùng PostgreSQL/pgvector thật với phản hồi HTTP Gemini mô phỏng. Bài kiểm thử bao gồm bản nháp tiếng Việt, câu hỏi làm rõ, xếp hạng đoạn văn, giới hạn dữ liệu theo tài khoản, trích dẫn và gợi ý công việc. Kiểm thử trực tiếp với API key Gemini và tài khoản OAuth Google cần thông tin xác thực riêng của bạn.
+`tests/rag_integration.py` tạo tài khoản và tài liệu thử, dùng PostgreSQL/pgvector thật với phản hồi HTTP Gemini mô phỏng. Bài kiểm thử bao gồm bản nháp tiếng Việt, câu hỏi làm rõ, xếp hạng đoạn văn, giới hạn dữ liệu theo tài khoản, trích dẫn và gợi ý công việc.
+
+### Kết quả kiểm thử trên Windows ngày 14/12/2026
+
+- Bản clone sạch chạy thành công bằng `docker compose up --build -d --wait`. Trên Chrome đã kiểm tra bố cục máy tính và điện thoại, kéo chọn và chạm chọn khung giờ, việc cả ngày, sửa và hoàn thành việc, tải file và tải lại trang.
+- PostgreSQL và volume file gốc giữ dữ liệu sau khi dừng và mở lại Compose. Hai tài khoản thử chỉ truy cập được dữ liệu của mình. Đã kiểm tra trích văn bản và vị trí nguồn với PDF, DOC, DOCX, TXT và PPTX, cùng thông báo lỗi cho PDF thiếu lớp văn bản.
+- Với phản hồi Gemini mô phỏng, đã kiểm tra luồng làm rõ mô tả tiếng Việt, lưu bản nháp đã chỉnh, truy xuất bằng pgvector, kiểm tra trích dẫn và mở biểu mẫu gợi ý. Với phản hồi Google mô phỏng, đã kiểm tra OAuth state, PKCE, nonce và tạo phiên đăng nhập ứng dụng.
+- Kiểm thử trực tiếp với máy chủ Gemini và trang đăng nhập Google còn chờ thông tin xác thực thật.
