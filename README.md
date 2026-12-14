@@ -68,7 +68,7 @@ Bản demo chạy frontend trên Vercel Hobby, backend và PostgreSQL trên Rail
 1. **Railway.** Thêm PostgreSQL hỗ trợ extension `vector` và một bucket S3 riêng tư. Triển khai dịch vụ FastAPI từ thư mục `backend/` bằng Dockerfile. Đặt cổng đích `8000` và healthcheck `/api/health`. [PostgreSQL trên Railway](https://docs.railway.com/databases/postgresql) · [Railway Storage Buckets](https://docs.railway.com/storage-buckets)
 2. **Vercel.** Chọn thư mục gốc `frontend/` và đặt `API_ORIGIN` bằng origin HTTPS của FastAPI, ví dụ `https://ten-backend.up.railway.app`. [Cấu hình của repo](frontend/vercel.mjs) chuyển tiếp các yêu cầu `/api`.
 3. **Cấu hình Railway.** Đặt `APP_ORIGIN` bằng origin HTTPS của frontend Vercel. Nếu bật Google, thêm callback `https://ten-du-an.vercel.app/api/auth/google/callback` vào OAuth client của bản triển khai.
-4. **Kiểm tra.** Mở ứng dụng trên Vercel, thử đăng nhập, lưu hai lịch từ một mô tả, tải tệp và hỏi một câu có trích dẫn.
+4. **Kiểm tra.** Mở ứng dụng trên Vercel, thử đăng nhập, lưu hai lịch từ một mô tả, tải tệp và đặt câu hỏi.
 
 <details>
 <summary>Biến môi trường Railway</summary>
