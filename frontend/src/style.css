@@ -218,7 +218,6 @@ svg { flex-shrink: 0; vertical-align: middle; }
 .assistant-heading { display: grid; grid-template-columns: 40px minmax(0, 1fr) 33px; align-items: center; gap: 10px; border-bottom: 1px solid var(--line); padding: 13px 15px; min-height: 68px; }
 .assistant-mark { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 11px; color: var(--accent); background: var(--accent-tint); }
 .assistant-heading h2 { font-size: .98rem; }
-.assistant-heading p { font-size: .71rem; color: var(--muted); }
 .assistant-heading .icon-button { width: 33px; }
 .assistant-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 16px 15px 0; background: #f4f2fa; border-radius: 10px; padding: 3px; }
 .assistant-tabs button { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 34px; padding: 4px; color: #5d5976; white-space: nowrap; font-size: .79rem; border: 0; border-radius: 7px; background: transparent; }
@@ -243,6 +242,8 @@ svg { flex-shrink: 0; vertical-align: middle; }
 .assistant-draft strong { overflow-wrap: anywhere; font-size: .84rem; color: var(--ink); }
 .assistant-draft small { color: var(--muted); font-size: .74rem; }
 .assistant-draft .button { justify-self: start; min-height: 32px; font-size: .76rem; }
+.assistant-draft-actions { display: grid; gap: 8px; margin-top: 8px; }
+.assistant-draft-actions .button { justify-self: start; }
 .chat-sources { display: grid; gap: 5px; margin-top: 9px; }
 .chat-sources h4 { font-size: .76rem; }
 .source-link { display: grid; grid-template-columns: 14px minmax(0, 1fr) 14px; align-items: center; gap: 6px; padding: 5px 6px; color: var(--accent-dark); border-radius: 6px; background: #f4f1ff; font-size: .75rem; }

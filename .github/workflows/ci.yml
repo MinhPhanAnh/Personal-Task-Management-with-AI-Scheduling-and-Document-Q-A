@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Build and integration tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Build and start services
+        run: docker compose up --build -d --wait
+
+      - name: Verify API and persistence
+        run: |
+          state_path="$RUNNER_TEMP/task-management-smoke.json"
+          python3 tests/smoke.py create "$state_path"
+          docker compose stop
+          docker compose up -d --wait
+          python3 tests/smoke.py verify "$state_path"
+
+      - name: Verify task drafts and document retrieval
+        run: |
+          docker compose stop frontend backend
+          docker compose run --rm --no-deps -T backend python - < tests/rag_integration.py
+
+      - name: Show service logs on failure
+        if: failure()
+        run: docker compose logs --no-color

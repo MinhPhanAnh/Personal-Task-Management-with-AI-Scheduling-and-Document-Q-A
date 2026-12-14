@@ -11,7 +11,7 @@ import { Today } from './Today'
 import { Brand, ErrorBox, Loading } from './ui'
 
 type Page = 'today' | 'calendar' | 'documents'
-type Dialog = { fields: TaskFields; task?: Task }
+type Dialog = { fields: TaskFields; task?: Task; onUpdateDraft?: (fields: TaskFields) => void }
 const pages = [
   { id: 'today', label: 'Hôm nay', icon: Sun },
   { id: 'calendar', label: 'Lịch', icon: CalendarRange },
@@ -79,6 +79,11 @@ function Planner({ session, config, onLogout }: { session: Session; config: Conf
   }
 
   async function save(fields: TaskFields) {
+    if (dialog?.onUpdateDraft) {
+      dialog.onUpdateDraft(fields)
+      setDialog(null)
+      return
+    }
     const task = dialog?.task
     const saved = await api<Task>(task ? `/tasks/${task.id}` : '/tasks', {
       method: task ? 'PUT' : 'POST', body: JSON.stringify(fields),
@@ -88,6 +93,19 @@ function Planner({ session, config, onLogout }: { session: Session; config: Conf
       setDay(saved.date)
       navigate('calendar')
     } else { navigate('today') }
+    refresh()
+  }
+
+  async function saveDrafts(drafts: TaskFields[]) {
+    const created = await api<Task[]>('/tasks/batch', {
+      method: 'POST', body: JSON.stringify(drafts),
+    }, session)
+    const dates = created.map(({ date }) => date).sort()
+    setDay(dates[0])
+    if (mode !== 'month') {
+      setMode(dates[dates.length - 1] < calendarRange(dates[0], 'week')[1] ? 'week' : 'month')
+    }
+    navigate('calendar')
     refresh()
   }
 
@@ -148,8 +166,12 @@ function Planner({ session, config, onLogout }: { session: Session; config: Conf
       </main>
     </div>
     {assistantOpen && <button className="assistant-shade" aria-label="Đóng khung trợ lý" onClick={() => setAssistantOpen(false)} />}
-    <Assistant session={session} enabled={config.gemini_enabled} open={assistantOpen} onClose={() => setAssistantOpen(false)} onDraft={create} />
-    {dialog && <TaskDialog value={dialog.fields} task={dialog.task} onClose={() => setDialog(null)} onSave={save} onDelete={deleteTask} />}
+    <Assistant session={session} enabled={config.gemini_enabled} open={assistantOpen}
+      onClose={() => setAssistantOpen(false)}
+      onDraft={(fields, onUpdateDraft) => setDialog({ fields, onUpdateDraft })}
+      onSaveDrafts={saveDrafts} />
+    {dialog && <TaskDialog value={dialog.fields} task={dialog.task} draftOnly={Boolean(dialog.onUpdateDraft)}
+      onClose={() => setDialog(null)} onSave={save} onDelete={deleteTask} />}
   </div>
 }
 

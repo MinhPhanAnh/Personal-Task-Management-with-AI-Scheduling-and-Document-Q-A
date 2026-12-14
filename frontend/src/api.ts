@@ -10,7 +10,7 @@ export type TaskFields = {
 }
 export type Task = TaskFields & { id: string; completed: boolean; date: string }
 export type Session = { email: string; csrf_token: string }
-export type Config = { google_enabled: boolean; gemini_enabled: boolean }
+export type Config = { google_enabled: boolean; gemini_enabled: boolean; hosted: boolean }
 export type DocumentStatus = 'queued' | 'processing' | 'waiting' | 'ready' | 'error'
 export type Document = {
   id: string; filename: string; uploaded_at: string; status: DocumentStatus; error: string | null; size_bytes: number
@@ -18,7 +18,7 @@ export type Document = {
 export type Source = { document_id: string; filename: string; location: string }
 export type Suggestion = { draft: TaskFields; source: Source }
 export type RagResult = { answer: string; sources: Source[]; tasks: Suggestion[] }
-export type DraftResult = { status: 'draft'; draft: TaskFields } | { status: 'clarify'; question: string }
+export type DraftResult = { status: 'draft'; draft: TaskFields; drafts?: TaskFields[] } | { status: 'clarify'; question: string }
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message) }

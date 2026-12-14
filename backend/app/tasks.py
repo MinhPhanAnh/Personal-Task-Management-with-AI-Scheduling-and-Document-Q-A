@@ -1,9 +1,9 @@
 from datetime import date as Date, datetime, time, timedelta
 from enum import StrEnum
-from typing import Self
+from typing import Annotated, Self
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Body, Depends, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from .auth import Session, current_session, writable_session
@@ -11,6 +11,7 @@ from .db import pool
 from .settings import TIME_ZONE
 
 router = APIRouter(prefix='/tasks')
+MAX_TASK_BATCH = 31
 
 
 class Priority(StrEnum):
@@ -112,11 +113,22 @@ def list_tasks(start: Date, end: Date, session: Session = Depends(current_sessio
 @router.post('', status_code=201)
 def create_task(task: TaskInput, session: Session = Depends(writable_session)):
     with pool.connection() as conn:
-        row = conn.execute('''
-            INSERT INTO tasks (title, description, priority, day, start_at, end_at, user_id)
-            VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING *
-        ''', (*columns(task), session.user_id)).fetchone()
+        return insert_task(conn, task, session.user_id)
+
+
+def insert_task(conn, task: TaskInput, user_id: UUID):
+    row = conn.execute('''
+        INSERT INTO tasks (title, description, priority, day, start_at, end_at, user_id)
+        VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING *
+    ''', (*columns(task), user_id)).fetchone()
     return public_task(row)
+
+
+@router.post('/batch', status_code=201)
+def create_tasks(tasks: Annotated[list[TaskInput], Body(min_length=1, max_length=MAX_TASK_BATCH)],
+                 session: Session = Depends(writable_session)):
+    with pool.connection() as conn:
+        return [insert_task(conn, task, session.user_id) for task in tasks]
 
 
 @router.put('/{task_id}')

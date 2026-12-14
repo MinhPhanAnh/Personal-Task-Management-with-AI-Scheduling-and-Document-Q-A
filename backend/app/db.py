@@ -1,9 +1,11 @@
+import os
 from pathlib import Path
 
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
-pool = ConnectionPool(open=False, min_size=1, max_size=8, kwargs={'row_factory': dict_row})
+pool = ConnectionPool(os.getenv('DATABASE_URL', ''), open=False, min_size=0, max_size=8, max_idle=25,
+                      kwargs={'row_factory': dict_row})
 
 
 def migrate():

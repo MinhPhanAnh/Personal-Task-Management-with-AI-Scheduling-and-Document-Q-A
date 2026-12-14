@@ -1,5 +1,6 @@
 import argparse
 import json
+import os
 from datetime import datetime, timedelta, timezone
 from http.cookiejar import CookieJar
 from pathlib import Path
@@ -7,7 +8,7 @@ from urllib.error import HTTPError
 from urllib.request import HTTPCookieProcessor, Request, build_opener
 from uuid import uuid4
 
-ORIGIN = 'http://localhost:5173'
+ORIGIN = os.getenv('SMOKE_ORIGIN', 'http://localhost:5173').rstrip('/')
 PASSWORD = 'local-smoke-password'
 CONTENT = 'Bài tập tiếng Việt: ôn chương 3 và chuẩn bị bản tóm tắt.'.encode()
 

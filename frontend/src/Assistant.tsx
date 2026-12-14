@@ -4,8 +4,9 @@ import { api, messageOf, type DraftResult, type RagResult, type Session, type So
 import { ErrorBox, Loading, PriorityTag } from './ui'
 
 type Mode = 'draft' | 'ask'
-type Reply = { text: string; draft?: TaskFields; rag?: RagResult; error?: boolean }
+type Reply = { text: string; drafts?: TaskFields[]; rag?: RagResult; error?: boolean }
 type Turn = { text: string; reply?: Reply }
+type OpenDraft = (draft: TaskFields, onUpdate?: (value: TaskFields) => void) => void
 
 const examples: Record<Mode, string> = {
   draft: 'Ngày mai 9h đến 9h30 ôn chương 3, rất quan trọng',
@@ -18,8 +19,52 @@ function SourceLink({ source }: { source: Source }) {
   </a>
 }
 
-export function Assistant({ session, enabled, open, onClose, onDraft }: {
-  session: Session; enabled: boolean; open: boolean; onClose: () => void; onDraft: (draft: TaskFields) => void
+function Drafts({ items, onOpen, onSave }: {
+  items: TaskFields[]; onOpen: OpenDraft; onSave: (drafts: TaskFields[]) => Promise<void>
+}) {
+  const [drafts, setDrafts] = useState(items)
+  const [status, setStatus] = useState<'review' | 'saving' | 'saved'>('review')
+  const [error, setError] = useState('')
+  const multiple = drafts.length > 1
+
+  async function saveAll() {
+    setError('')
+    setStatus('saving')
+    try {
+      await onSave(drafts)
+      setStatus('saved')
+    } catch (reason) {
+      setError(messageOf(reason))
+      setStatus('review')
+    }
+  }
+
+  return <>
+    {drafts.map((draft, index) => <div className="assistant-draft" key={index}>
+      <strong>{draft.title}</strong>
+      <small>{draft.date}{draft.all_day ? ' · Cả ngày' : ` · ${draft.start_time} – ${draft.end_time}`}</small>
+      <PriorityTag value={draft.priority} />
+      {status !== 'saved' && <button className="button button-outline" disabled={status === 'saving'}
+        onClick={() => onOpen(draft, multiple ? (value) => {
+          setDrafts((current) => current.map((item, position) => position === index ? value : item))
+          setError('')
+        } : undefined)}>
+        {multiple ? 'Chỉnh sửa bản nháp' : 'Mở bản nháp'}<ChevronRight size={16} />
+      </button>}
+    </div>)}
+    {multiple && <div className="assistant-draft-actions">
+      {error && <ErrorBox text={error} />}
+      {status === 'saved' ? <p role="status">Đã lưu {drafts.length} công việc vào lịch.</p>
+        : <button className="button button-primary" disabled={status === 'saving'} onClick={() => void saveAll()}>
+          {status === 'saving' ? 'Đang lưu…' : `Lưu ${drafts.length} công việc`}
+        </button>}
+    </div>}
+  </>
+}
+
+export function Assistant({ session, enabled, open, onClose, onDraft, onSaveDrafts }: {
+  session: Session; enabled: boolean; open: boolean; onClose: () => void; onDraft: OpenDraft
+  onSaveDrafts: (drafts: TaskFields[]) => Promise<void>
 }) {
   const [mode, setMode] = useState<Mode>('draft')
   const [turns, setTurns] = useState<Record<Mode, Turn[]>>({ draft: [], ask: [] })
@@ -42,7 +87,7 @@ export function Assistant({ session, enabled, open, onClose, onDraft }: {
     if (!enabled || busy || !content) return
     const previous: string[] = []
     for (const turn of history.slice(-4).reverse()) {
-      if (turn.reply?.draft) break
+      if (turn.reply?.drafts) break
       if (!turn.reply?.error) previous.unshift(turn.text)
     }
     setBusy(mode); setText('')
@@ -51,8 +96,13 @@ export function Assistant({ session, enabled, open, onClose, onDraft }: {
     try {
       if (mode === 'draft') {
         const answer = await api<DraftResult>('/assistant/draft', { method: 'POST', body: JSON.stringify({ text: content, previous }) }, session)
-        reply = answer.status === 'draft' ? { text: 'Bạn có thể kiểm tra và chỉnh sửa bản nháp trước khi lưu.', draft: answer.draft }
-          : { text: answer.question }
+        if (answer.status === 'draft') {
+          const drafts = answer.drafts ?? [answer.draft]
+          reply = { text: drafts.length > 1 ? `Đã chuẩn bị ${drafts.length} bản nháp. Bạn có thể chỉnh từng lịch trước khi lưu.`
+            : 'Bạn có thể kiểm tra và chỉnh sửa bản nháp trước khi lưu.', drafts }
+        } else {
+          reply = { text: answer.question }
+        }
       } else {
         const answer = await api<RagResult>('/assistant/ask', { method: 'POST', body: JSON.stringify({ text: content }) }, session)
         reply = { text: answer.answer, rag: answer }
@@ -62,9 +112,9 @@ export function Assistant({ session, enabled, open, onClose, onDraft }: {
     setBusy(null)
   }
 
-  return <aside className="assistant" hidden={!open} aria-label="Trợ lý Gemini">
+  return <aside className="assistant" hidden={!open} aria-labelledby="assistant-title">
     <div className="assistant-heading"><div className="assistant-mark"><Sparkles size={22} /></div>
-      <div><h2>Trợ lý Gemini</h2><p>Trợ lý công việc tiếng Việt</p></div>
+      <h2 id="assistant-title">Trợ lý quản lý việc</h2>
       <button className="icon-button" onClick={onClose} aria-label="Đóng trợ lý"><X size={19} /></button>
     </div>
     <div className="assistant-tabs" aria-label="Chọn thao tác của trợ lý">
@@ -75,23 +125,19 @@ export function Assistant({ session, enabled, open, onClose, onDraft }: {
       {history.length === 0 && <div className="chat-intro">
         <div className="chat-intro-icon">{mode === 'draft' ? <Sparkles size={24} /> : <FileSearch size={24} />}</div>
         <h3>{mode === 'draft' ? 'Tạo việc từ mô tả' : 'Hỏi tài liệu'}</h3>
-        <p>{mode === 'draft' ? 'Mô tả việc cần làm. Gemini sẽ điền bản nháp để bạn kiểm tra.' : 'Đặt câu hỏi về tài liệu đã lập chỉ mục để nhận câu trả lời kèm nguồn.'}</p>
+        <p>{mode === 'draft' ? 'Mô tả việc và các ngày cần lên lịch.' : 'Đặt câu hỏi về tài liệu đã lập chỉ mục để nhận câu trả lời kèm nguồn.'}</p>
         {enabled && <button className="example" onClick={() => { setText(examples[mode]); textarea.current?.focus() }}>
           {examples[mode]}<ArrowUp size={15} />
         </button>}
       </div>}
       {!enabled && <div className="ai-disabled"><strong>AI chưa được bật</strong>
-        <p>Điền <code>GEMINI_API_KEY</code> vào file <code>.env</code>, rồi chạy lại <code>docker compose up -d</code>.</p>
+        <p>Trợ lý sẽ dùng được sau khi AI được bật trên máy chủ.</p>
       </div>}
       {history.map((turn, index) => <div className="chat-turn" key={index}>
         <p className="chat-user">{turn.text}</p>
         {turn.reply?.error ? <ErrorBox text={turn.reply.text} /> : turn.reply && <div className="chat-reply">
           <p>{turn.reply.text}</p>
-          {turn.reply.draft && <div className="assistant-draft"><strong>{turn.reply.draft.title}</strong>
-            <small>{turn.reply.draft.date}{turn.reply.draft.all_day ? ' · Cả ngày' : ` · ${turn.reply.draft.start_time} – ${turn.reply.draft.end_time}`}</small>
-            <PriorityTag value={turn.reply.draft.priority} />
-            <button className="button button-outline" onClick={() => onDraft(turn.reply!.draft!)}>Mở bản nháp<ChevronRight size={16} /></button>
-          </div>}
+          {turn.reply.drafts && <Drafts items={turn.reply.drafts} onOpen={onDraft} onSave={onSaveDrafts} />}
           {turn.reply.rag && <>
             {turn.reply.rag.sources.length > 0 && <div className="chat-sources"><h4>Nguồn trích dẫn</h4>
               {turn.reply.rag.sources.map((source) => <SourceLink key={`${source.document_id}:${source.location}`} source={source} />)}</div>}
@@ -103,7 +149,7 @@ export function Assistant({ session, enabled, open, onClose, onDraft }: {
           </>}
         </div>}
       </div>)}
-      {busy === mode && <Loading text="Gemini đang xử lý…" />}
+      {busy === mode && <Loading text="Đang xử lý yêu cầu…" />}
     </div>
     <form className="chat-composer" onSubmit={(event) => void submit(event)}>
       <div className="chat-input"><textarea ref={textarea} aria-label={mode === 'draft' ? 'Mô tả công việc' : 'Câu hỏi về tài liệu'} rows={2} maxLength={2400}

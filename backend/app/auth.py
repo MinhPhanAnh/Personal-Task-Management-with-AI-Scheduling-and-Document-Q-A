@@ -2,6 +2,7 @@ import base64
 import hashlib
 import secrets
 from dataclasses import dataclass
+from threading import BoundedSemaphore
 from urllib.parse import urlencode
 from uuid import UUID
 
@@ -23,6 +24,7 @@ session_cookie = 'planner_session'
 oauth_cookie = 'planner_google'
 session_duration = 14 * 24 * 3600
 hasher = PasswordHasher()
+password_workers = BoundedSemaphore(2)
 dummy_hash = hasher.hash(secrets.token_urlsafe(32))
 
 
@@ -88,7 +90,8 @@ def make_session(request: Request, response: Response, user: dict):
 
 @router.get('/config')
 def config():
-    return {'google_enabled': settings.GOOGLE_ENABLED, 'gemini_enabled': bool(settings.GEMINI_KEY)}
+    return {'google_enabled': settings.GOOGLE_ENABLED, 'gemini_enabled': bool(settings.GEMINI_KEY),
+            'hosted': settings.SECURE_COOKIE}
 
 
 @router.get('/me')
@@ -98,7 +101,8 @@ def me(session: Session = Depends(current_session)):
 
 @router.post('/register', status_code=201, dependencies=[Depends(same_origin)])
 def register(credentials: Credentials, request: Request, response: Response):
-    password_hash = hasher.hash(credentials.password)
+    with password_workers:
+        password_hash = hasher.hash(credentials.password)
     try:
         with pool.connection() as conn:
             user = conn.execute('INSERT INTO users (email, password_hash) VALUES (%s, %s) RETURNING id, email',
@@ -114,16 +118,18 @@ def login(credentials: Credentials, request: Request, response: Response):
         user = conn.execute('SELECT id, email, password_hash FROM users WHERE email = %s',
                             (credentials.email.lower(),)).fetchone()
     password_hash = user['password_hash'] if user else None
-    try:
-        hasher.verify(password_hash or dummy_hash, credentials.password)
-    except VerificationError as exc:
-        raise HTTPException(401, 'Email hoặc mật khẩu không đúng.') from exc
-    if not password_hash:
-        raise HTTPException(401, 'Email hoặc mật khẩu không đúng.')
-    if hasher.check_needs_rehash(password_hash):
+    with password_workers:
+        try:
+            hasher.verify(password_hash or dummy_hash, credentials.password)
+        except VerificationError as exc:
+            raise HTTPException(401, 'Email hoặc mật khẩu không đúng.') from exc
+        if not password_hash:
+            raise HTTPException(401, 'Email hoặc mật khẩu không đúng.')
+        replacement = hasher.hash(credentials.password) if hasher.check_needs_rehash(password_hash) else None
+    if replacement:
         with pool.connection() as conn:
             conn.execute('UPDATE users SET password_hash = %s WHERE id = %s AND password_hash = %s',
-                         (hasher.hash(credentials.password), user['id'], password_hash))
+                         (replacement, user['id'], password_hash))
     return make_session(request, response, user)
 
 
@@ -157,9 +163,11 @@ def google_callback(request: Request, code: str = '', state: str = ''):
                             samesite='lax', secure=settings.SECURE_COOKIE)
         return reply
 
+    if not settings.GOOGLE_ENABLED:
+        return redirect('Đăng nhập Google chưa được cấu hình cho ứng dụng này.')
+
     flow = request.cookies.get(oauth_cookie, '').split('.')
-    if not (settings.GOOGLE_ENABLED and code and len(flow) == 3 and
-            secrets.compare_digest(state.encode(), flow[0].encode())):
+    if not (code and len(flow) == 3 and secrets.compare_digest(state.encode(), flow[0].encode())):
         return redirect('Phiên đăng nhập Google đã hết hạn hoặc bị hủy.')
     try:
         token_response = httpx.post('https://oauth2.googleapis.com/token', timeout=12, data={

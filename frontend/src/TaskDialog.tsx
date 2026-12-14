@@ -6,8 +6,8 @@ import { ErrorBox, priorities } from './ui'
 
 const slots = Array.from({ length: 97 }, (_, index) => clock(index))
 
-export function TaskDialog({ value, task, onClose, onSave, onDelete }: {
-  value: TaskFields; task?: Task; onClose: () => void
+export function TaskDialog({ value, task, draftOnly, onClose, onSave, onDelete }: {
+  value: TaskFields; task?: Task; draftOnly: boolean; onClose: () => void
   onSave: (value: TaskFields) => Promise<void>; onDelete: () => Promise<void>
 }) {
   const [fields, setFields] = useState(value)
@@ -44,7 +44,7 @@ export function TaskDialog({ value, task, onClose, onSave, onDelete }: {
     onCancel={(event) => { event.preventDefault(); if (!busy) onClose() }}>
     <form onSubmit={submit}>
       <div className="dialog-heading"><div className="section-icon"><CalendarDays size={20} /></div>
-        <h2 id="task-dialog-title">{task ? 'Chỉnh sửa công việc' : 'Công việc mới'}</h2>
+        <h2 id="task-dialog-title">{draftOnly ? 'Chỉnh sửa bản nháp' : task ? 'Chỉnh sửa công việc' : 'Công việc mới'}</h2>
         <button type="button" className="icon-button" onClick={onClose} disabled={busy} aria-label="Đóng biểu mẫu"><X size={19} /></button>
       </div>
       <div className="dialog-fields">
@@ -77,7 +77,9 @@ export function TaskDialog({ value, task, onClose, onSave, onDelete }: {
       <div className="dialog-actions">
         {task && <button className="link-button danger-text" type="button" disabled={busy} onClick={() => setConfirmDelete(!confirmDelete)}>Xóa</button>}
         <button className="button button-outline" type="button" disabled={busy} onClick={onClose}>Hủy</button>
-        <button className="button button-primary" disabled={busy}><Check size={17} />{busy ? 'Đang xử lý…' : 'Lưu công việc'}</button>
+        <button className="button button-primary" disabled={busy}><Check size={17} />
+          {busy ? 'Đang xử lý…' : draftOnly ? 'Cập nhật bản nháp' : 'Lưu công việc'}
+        </button>
       </div>
     </form>
   </dialog>

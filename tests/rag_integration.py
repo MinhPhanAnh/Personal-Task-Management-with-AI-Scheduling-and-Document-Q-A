@@ -13,6 +13,7 @@ from app.main import app
 TEXT = 'Người học cần ôn chương 3 và tóm tắt ba khái niệm chính.'
 PRIVATE = 'Mã nội bộ của tài khoản thứ hai là MẬT KHẨU KHOA.'
 ORIGIN = {'Origin': settings.ORIGIN}
+MULTI_DAY = 'Đặt cho t lịch 15 và 16/12 từ 19h–21h30 học bù môn VNR202'
 
 
 def fields(**values):
@@ -42,11 +43,23 @@ def provider(request):
     if 'user_message' in prompt:
         assert prompt['local_now'].endswith('+07:00')
         if prompt['user_message'] == 'Mai học':
-            output = {'status': 'clarify', 'question': 'Bạn muốn học lúc mấy giờ?', 'draft': None}
+            output = {'status': 'clarify', 'question': 'Bạn muốn học lúc mấy giờ?', 'drafts': []}
+        elif prompt['user_message'] in (MULTI_DAY, '2 ngày luôn'):
+            if prompt['user_message'] == '2 ngày luôn':
+                assert prompt['previous_user_messages'] == [MULTI_DAY]
+            output = {'status': 'draft', 'question': None, 'drafts': [
+                fields(title='Học bù môn VNR202', date=f'2026-12-{day}', start_time='19:00', end_time='21:30')
+                for day in (16, 15)
+            ]}
+        elif prompt['user_message'] == 'Hai ngày với một giờ chưa rõ':
+            output = {'status': 'draft', 'question': None, 'drafts': [
+                fields(date='2026-12-15', start_time='19:00', end_time='21:30'),
+                fields(date='2026-12-16', start_time='19:00'),
+            ]}
         else:
             next_day = datetime.fromisoformat(prompt['local_now']).date() + timedelta(days=1)
             output = {'status': 'draft', 'question': None,
-                      'draft': fields(date=str(next_day), start_time='09:00', end_time='09:30')}
+                      'drafts': [fields(date=str(next_day), start_time='09:00', end_time='09:30')]}
     else:
         sources = prompt['sources']
         assert all(PRIVATE not in source['text'] for source in sources)
@@ -115,4 +128,24 @@ with patch.object(settings, 'GEMINI_KEY', 'fixture-key'), patch.object(gemini, '
         assert result['draft']['priority'] == 'urgent' and result['draft']['end_time'] == '09:30', result
         saved = client.post('/api/tasks', headers=headers, json=result['draft'])
         assert saved.status_code == 201, saved.text
+        combined = client.post('/api/assistant/draft', headers=headers, json={'text': MULTI_DAY}).json()
+        followup = client.post('/api/assistant/draft', headers=headers,
+                               json={'text': '2 ngày luôn', 'previous': [MULTI_DAY]}).json()
+        assert combined == followup, (combined, followup)
+        drafts = combined['drafts']
+        assert [(item['date'], item['start_time'], item['end_time']) for item in drafts] == [
+            ('2026-12-15', '19:00', '21:30'), ('2026-12-16', '19:00', '21:30'),
+        ]
+        incomplete = client.post('/api/assistant/draft', headers=headers,
+                                 json={'text': 'Hai ngày với một giờ chưa rõ'}).json()
+        assert incomplete['status'] == 'clarify', incomplete
+        dates = {'start': '2026-12-15', 'end': '2026-12-17'}
+        before = client.get('/api/tasks', headers=headers, params=dates).json()
+        invalid = client.post('/api/tasks/batch', headers=headers, json=[drafts[0], {**drafts[1], 'end_time': None}])
+        assert invalid.status_code == 422, invalid.text
+        assert client.get('/api/tasks', headers=headers, params=dates).json() == before
+        batch = client.post('/api/tasks/batch', headers=headers, json=drafts)
+        assert batch.status_code == 201, batch.text
+        batch_ids = {task['id'] for task in batch.json()}
+        assert batch_ids <= {task['id'] for task in client.get('/api/tasks', headers=headers, params=dates).json()}
         print('Gemini protocol fixtures, Vietnamese draft, live pgvector ranking, scoped retrieval, verified citations and suggested tasks passed.')

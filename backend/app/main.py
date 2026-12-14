@@ -1,11 +1,11 @@
 from contextlib import asynccontextmanager
 from threading import Event, Thread
 
-from fastapi import APIRouter, FastAPI, Request
+from fastapi import APIRouter, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from starlette.responses import JSONResponse
 
-from . import assistant, auth, documents, settings, tasks
+from . import assistant, auth, documents, settings, storage, tasks
 from .db import migrate, pool
 
 
@@ -15,13 +15,14 @@ async def lifespan(app: FastAPI):
     stop = Event()
     try:
         migrate()
-        settings.UPLOADS.mkdir(parents=True, exist_ok=True)
+        storage.prepare()
         worker = Thread(target=documents.run_indexer, args=(stop,), daemon=True, name='document-indexer')
         worker.start()
         try:
             yield
         finally:
             stop.set()
+            documents.work_available.set()
             worker.join(timeout=4)
     finally:
         pool.close()
@@ -40,17 +41,45 @@ def health():
 
 @app.middleware('http')
 async def local_api(request: Request, call_next):
-    # Restrict file upload size before multipart parsing. The file itself is independently checked.
-    if request.method == 'POST' and request.url.path == '/api/documents':
-        length = request.headers.get('content-length')
-        if not length or not length.isdecimal():
-            return JSONResponse({'detail': 'Yêu cầu tải file thiếu độ dài hợp lệ.'}, status_code=411)
-        if int(length) > settings.MAX_UPLOAD + 65536:
-            return JSONResponse({'detail': 'Tài liệu vượt quá 20 MB.'}, status_code=413)
     response = await call_next(request)
     response.headers['Cache-Control'] = 'no-store'
     response.headers['X-Content-Type-Options'] = 'nosniff'
     return response
+
+
+class LimitUploadBody:
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope['type'] != 'http' or scope['method'] != 'POST' or scope['path'] != '/api/documents':
+            await self.app(scope, receive, send)
+            return
+        headers = dict(scope['headers'])
+        if headers.get(b'origin') != settings.ORIGIN.encode():
+            response = JSONResponse({'detail': 'Yêu cầu phải được gửi từ địa chỉ web của ứng dụng.'}, status_code=403)
+            await response(scope, receive, send)
+            return
+        limit = settings.MAX_UPLOAD + 65536
+        length = headers.get(b'content-length', b'')
+        message = 'Tài liệu vượt quá 20 MB.'
+        if length.isdigit() and (len(length) > 10 or int(length) > limit):
+            await JSONResponse({'detail': message}, status_code=413)(scope, receive, send)
+            return
+        total = 0
+
+        async def limited_receive():
+            nonlocal total
+            event = await receive()
+            total += len(event.get('body', b''))
+            if total > limit:
+                raise HTTPException(413, message)
+            return event
+
+        await self.app(scope, limited_receive, send)
+
+
+app.add_middleware(LimitUploadBody)
 
 
 @app.exception_handler(RequestValidationError)
