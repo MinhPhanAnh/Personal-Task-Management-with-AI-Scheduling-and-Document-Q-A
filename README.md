@@ -13,8 +13,6 @@
 
 ![Lịch tuần và trợ lý hiển thị hai bản nháp công việc trên hai ngày khác nhau](docs/media/lich-va-tro-ly.png)
 
-*Giao diện với dữ liệu minh họa.*
-
 ## Tính năng
 
 | | Cách sử dụng |
@@ -34,7 +32,7 @@ cd task_management
 docker compose up --build -d --wait
 ~~~
 
-Mở [Nhịp ngày trên máy](http://localhost:5173/) và đăng ký bằng email. FastAPI chạy migration khi khởi động. Docker lưu cơ sở dữ liệu và tệp đã tải vào volume. Dùng `docker compose stop` để dừng và `docker compose up -d --wait` để mở lại.
+Mở [Nhịp ngày](http://localhost:5173/). FastAPI chạy migration khi khởi động. Docker lưu cơ sở dữ liệu và tệp đã tải vào volume. Dùng `docker compose stop` để dừng và `docker compose up -d --wait` để mở lại.
 
 ### Bật trợ lý và đăng nhập Google
 
@@ -124,7 +122,3 @@ Get-Content -Raw -Encoding utf8 tests/rag_integration.py |
 ~~~
 
 </details>
-
-## Cấu hình nhạy cảm
-
-Giữ khóa API, bí mật OAuth, mật khẩu cơ sở dữ liệu và thông tin truy cập bucket trong `.env` trên máy hoặc trong biến môi trường của backend khi triển khai. [.env.example](.env.example) chỉ chứa tên biến và mặc định cho môi trường local. Chỉ đưa tệp cấu hình mẫu vào Git. Với RAG, phần văn bản được trích từ tệp sẽ được gửi đến Gemini để lập chỉ mục.
