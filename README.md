@@ -1,5 +1,5 @@
 <div align="center">
-  <h1>Nhịp ngày</h1>
+  <h1>Personal Task Management with AI Scheduling and Document</h1>
   <p>Quản lý công việc cá nhân bằng tiếng Việt, từ lịch hằng ngày đến hỏi đáp tài liệu có trích dẫn.</p>
   <p>
     <a href="https://task-management-five-jet.vercel.app/"><img alt="Mở bản trực tuyến" src="https://img.shields.io/badge/M%E1%BB%9F_b%E1%BA%A3n_tr%E1%BB%B1c_tuy%E1%BA%BFn-5546C6?style=flat-square&amp;logo=vercel&amp;logoColor=white"></a>
